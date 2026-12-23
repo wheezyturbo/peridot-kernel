@@ -29,7 +29,7 @@ exists to check that before you flash.
 | Base | For | Source |
 |---|---|---|
 | `stock` (default) | Xiaomi HyperOS | pure Android Common Kernel 6.1.138, the commit in Xiaomi's own kernel string |
-| `lts` | LineageOS / AOSP-based ROMs | LineageOS peridot kernel, 6.1.176 |
+| `lts` | LineageOS / AOSP-based ROMs | LineageOS 24.0 peridot kernel, 6.1.182 (the commit in its official build) |
 
 | Flavor | Root | Note |
 |---|---|---|
@@ -110,18 +110,14 @@ scripts/verify/preflight.sh dist/stock-clean /path/to/vendor_dlkm.img
 ## Not verified (read this)
 
 - **Nothing has been booted on a phone.**
-- The `stock` base commit could not be downloaded in the environment where
-  this was written (Google's server was unreachable, and no GitHub mirror has
-  that commit). The scripts were exercised against the newest commit of the
-  same Google release branch that a mirror does have (same 6.1.138), with an
-  explicit "unpinned" override. The pinned commit is fetched and verified by
-  hash in CI; the first CI run is its first real test.
+- `stock` has not been compared with Xiaomi's real driver files. Xiaomi's
+  servers refuse GitHub's machines, so that needs an OTA zip you downloaded:
+  `scripts/verify/fetch_firmware.py <ota.zip> fw` and then
+  `VENDOR_MODULES=fw/modules scripts/build.sh stock clean`.
+  `lts` *is* compared with the drivers of the official LineageOS build in CI.
 - SUSFS (`SUSFS=1`) has never been built: its source host was unreachable.
   The build stops if its patch does not apply.
 - ThinLTO has never been built here.
-- The `lts` stock-config fragment list is inferred from the tree, not
-  confirmed with a ROM maintainer.
-- The peridot boot partition size is not known to us; that check is skipped.
 - `fastboot boot` is described from other projects' reports, not from our
   own test.
 

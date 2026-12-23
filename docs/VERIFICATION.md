@@ -135,3 +135,17 @@ wrapped around a real Image; not with a real Xiaomi `boot.img`.
    (`6.1.176-gdb0c2edbbf0e`) are not confirmed against a real ROM build.
 7. Boot partition size on peridot: unknown, check skipped.
 8. Clang 18 instead of Google's clang 17 for this branch.
+
+## Update, 24 December 2026
+
+The tables above describe the first local builds. Since then, in GitHub Actions:
+
+- The pinned `stock` commit was fetched and built. The owner's phone (HyperOS
+  OS3.0.303.0.WNPINXM) reports the same kernel release string.
+- `lts` @ 6.1.176 was checked against the 768 module files (400 vendor_dlkm, 60
+  system_dlkm, 308 vendor_boot; many are in more than one place) of the official
+  lineage-24.0-20261127 build: no CRC mismatch, no unresolved symbol.
+- That build ships 6.1.182, so the `lts` pin moved to the same commit. Results
+  for the current pin are in the reports attached to each workflow run.
+
+Still true: nothing has been booted on a phone.

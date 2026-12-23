@@ -138,6 +138,7 @@ jobs:
           norm() { grep -E '^(CONFIG_|# CONFIG_)' "$1" | sort; }
           diff <(norm "$RUNNER_TEMP/fw/stock-config") <(norm "$D/config" 2>/dev/null) > "$D/config-vs-rom.log" || true
           cat "$D/config-vs-rom.log"
+          grep -E 'vendor-module|fits-boot-partition|crc-vs-baseline' "$D/preflight-report.txt" || true
 
       - name: Prove the QEMU stage can fail (self-test with broken inputs)
         run: PF_TEST_IMAGE="dist/$BASE-$FLAVOR/Image" python3 -m unittest -v tests.test_preflight.QemuStage
