@@ -400,7 +400,15 @@ def stage_kmi(rep: Report, dist: str, repo: str, info: dict, vendor_modules: str
                 missing=bad[:500])
 
     if vendor_modules:
-        check_vendor_modules(rep, vendor_modules, cand, read_config(os.path.join(dist, "config")))
+        # Only what OUR Image exports counts here. Module.symvers also lists
+        # exports of modules we build but never ship; the phone uses its own.
+        image_exports = {}
+        with open(os.path.join(dist, "Module.symvers"), encoding="utf-8") as fh:
+            for line in fh:
+                f = line.rstrip("\n").split("\t")
+                if len(f) >= 3 and f[2] == "vmlinux":
+                    image_exports[f[1]] = int(f[0], 16)
+        check_vendor_modules(rep, vendor_modules, image_exports or cand, read_config(os.path.join(dist, "config")))
     else:
         why = ("no vendor modules supplied (pass VENDOR_MODULES=<dir of .ko | vendor_dlkm image> from YOUR ROM "
                "to check every imported CRC directly)")

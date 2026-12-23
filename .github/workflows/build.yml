@@ -115,8 +115,24 @@ jobs:
       - name: Static checks and unit tests
         run: tests/run.sh
 
+      - name: Fetch the phone's real drivers from the official firmware
+        if: matrix.base == 'stock'
+        run: |
+          source pins.env
+          python3 scripts/verify/fetch_firmware.py "$STOCK_FIRMWARE_URL" "$RUNNER_TEMP/fw"
+          echo "VENDOR_MODULES=$RUNNER_TEMP/fw/modules" >> "$GITHUB_ENV"
+
       - name: Build, preflight, package
         run: scripts/build.sh "$BASE" "$FLAVOR"
+
+      - name: Compare with the phone's own kernel settings
+        if: matrix.base == 'stock'
+        run: |
+          D="dist/$BASE-$FLAVOR"
+          cp "$RUNNER_TEMP/fw/firmware-info.json" "$D/firmware-info.log"
+          norm() { grep -E '^(CONFIG_|# CONFIG_)' "$1" | sort; }
+          diff <(norm "$RUNNER_TEMP/fw/stock-config") <(norm "$D/config") > "$D/config-vs-phone.log" || true
+          cat "$D/config-vs-phone.log"
 
       - name: Prove the QEMU stage can fail (self-test with broken inputs)
         run: PF_TEST_IMAGE="dist/$BASE-$FLAVOR/Image" python3 -m unittest -v tests.test_preflight.QemuStage
