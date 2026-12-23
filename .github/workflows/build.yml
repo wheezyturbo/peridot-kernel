@@ -1,0 +1,144 @@
+name: build
+
+# Manual only. Builds, runs the pre-flash checker, uploads artifacts to the
+# workflow run. It never creates a release and never needs write access.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Kernel base (stock = HyperOS / pure ACK 6.1.138, lts = LineageOS-based ROMs)"
+        type: choice
+        options: [all, stock, lts]
+        default: all
+      flavor:
+        description: "Flavor (clean = no root, ksun = KernelSU-Next). Boot-test clean first."
+        type: choice
+        options: [all, clean, ksun]
+        default: all
+      lto:
+        description: "Link-time optimisation (none matches stock GKI)"
+        type: choice
+        options: [none, thin]
+        default: none
+      susfs:
+        description: "ksun only: add SUSFS (pinned; the build fails if its patch does not apply)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.base }}-${{ inputs.flavor }}-${{ inputs.lto }}-${{ inputs.susfs }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          IN_BASE: ${{ inputs.base }}
+          IN_FLAVOR: ${{ inputs.flavor }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          bases = ["stock", "lts"] if os.environ["IN_BASE"] == "all" else [os.environ["IN_BASE"]]
+          flavors = ["clean", "ksun"] if os.environ["IN_FLAVOR"] == "all" else [os.environ["IN_FLAVOR"]]
+          assert set(bases) <= {"stock", "lts"} and set(flavors) <= {"clean", "ksun"}
+          print("matrix=" + json.dumps({"include": [{"base": b, "flavor": f} for b in bases for f in flavors]}))
+          PY
+
+  build:
+    needs: matrix
+    name: ${{ matrix.base }}-${{ matrix.flavor }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340          # hard limit for a free runner job is 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
+    env:
+      BASE: ${{ matrix.base }}
+      FLAVOR: ${{ matrix.flavor }}
+      LTO: ${{ inputs.lto }}
+      SUSFS: ${{ (inputs.susfs && matrix.flavor == 'ksun') && '1' || '0' }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 4G
+      CCACHE_COMPRESS: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          df -h / | tail -n1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/boost /usr/share/swift /usr/local/.ghcup
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -n1
+
+      - name: Install toolchain and tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            clang-18 lld-18 llvm-18 make bc bison flex libssl-dev libelf-dev dwarves \
+            ccache zip unzip cpio lz4 python3 python3-yaml shellcheck \
+            qemu-system-arm erofs-utils e2fsprogs
+          clang-18 --version | head -n1
+          qemu-system-aarch64 --version | head -n1
+
+      - name: Restore ccache and KMI self-baseline
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .ccache
+            work/kmi-self-*.symvers
+          key: kbuild-${{ matrix.base }}-${{ matrix.flavor }}-${{ inputs.lto }}-${{ hashFiles('pins.env', 'configs/**', 'patches/**') }}-${{ github.run_id }}
+          restore-keys: |
+            kbuild-${{ matrix.base }}-${{ matrix.flavor }}-${{ inputs.lto }}-${{ hashFiles('pins.env', 'configs/**', 'patches/**') }}-
+            kbuild-${{ matrix.base }}-
+
+      - name: Static checks and unit tests
+        run: tests/run.sh
+
+      - name: Build, preflight, package
+        run: scripts/build.sh "$BASE" "$FLAVOR"
+
+      - name: Prove the QEMU stage can fail (self-test with broken inputs)
+        run: PF_TEST_IMAGE="dist/$BASE-$FLAVOR/Image" python3 -m unittest -v tests.test_preflight.QemuStage
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat "dist/$BASE-$FLAVOR/preflight-report.txt" 2>/dev/null || echo "no preflight report was produced (the build failed earlier)"
+            echo '```'
+            echo "Compile-verified only. Not boot-tested on a phone. Read docs/TESTING.md before flashing."
+          } >> "$GITHUB_STEP_SUMMARY"
+          ccache -s | head -n 6 || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peridot-kernel-${{ matrix.base }}-${{ matrix.flavor }}-lto-${{ inputs.lto }}${{ (inputs.susfs && matrix.flavor == 'ksun') && '-susfs' || '' }}
+          path: |
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/*.zip
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/Image
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/config
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/config.reference
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/Module.symvers
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/kmi-baseline.symvers
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/SHA256SUMS
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/build-info.json
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/preflight-report.*
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/qemu-console.log
+            dist/${{ matrix.base }}-${{ matrix.flavor }}/*.log
+          if-no-files-found: warn
+          retention-days: 30

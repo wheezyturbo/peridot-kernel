@@ -1,0 +1,13 @@
+# Non-stock options, both bases, both flavors. One line per option.
+# Every line here is explained in docs/DESIGN.md (what / why / KMI risk / off switch)
+# and is verified to be present in the final .config; the build fails otherwise.
+CONFIG_MQ_IOSCHED_ADIOS=y
+CONFIG_TCP_CONG_ADVANCED=y
+CONFIG_TCP_CONG_BBR=y
+CONFIG_DEFAULT_CUBIC=y
+# CONFIG_TCP_CONG_BIC is not set
+# CONFIG_TCP_CONG_WESTWOOD is not set
+# CONFIG_TCP_CONG_HTCP is not set
+CONFIG_DAMON_PADDR=y
+CONFIG_DAMON_RECLAIM=y
+CONFIG_KFENCE_DEFERRABLE=y

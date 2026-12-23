@@ -1,0 +1,5 @@
+# Config symbols that are allowed to differ from the reference config as a
+# CONSEQUENCE of the fragments (Kconfig select / new visible sub-options).
+# Anything that differs and is neither requested in a fragment nor listed here
+# fails the config gate as "unexpected drift". Entries were taken from real
+# builds, never guessed. Format: SYMBOL  why

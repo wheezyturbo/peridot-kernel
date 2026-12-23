@@ -1,0 +1,13 @@
+# Options that must be off (=n / absent) in every build. Build fails otherwise.
+# symbol                 reason
+CFS_BANDWIDTH            documented peridot bootloop 2026-10-17 (Flavenz): changes scheduler structs
+CGROUP_PIDS              documented bootloop (theettam #1, Flavenz 2026-10-17): resizes css_set.subsys[]
+CGROUP_DEVICE            documented bootloop (theettam #1): grows enum cgroup_subsys_id
+BRIDGE_NETFILTER         documented bootloop (theettam #2): shifted 113/115 sched/core.c exports
+NF_TABLES                documented bootloop (theettam #2)
+SYSVIPC                  only safe with the KABI-reserve relocation patch, which this repo does not carry
+SCHED_BORE               rejected, see docs/DESIGN.md
+BOEFFLA_WL_BLOCKER       rejected, see docs/DESIGN.md
+MQ_IOSCHED_DEFAULT_ADIOS ADIOS must stay opt-in
+CFI_PERMISSIVE           hardening must stay enforcing
+MODULE_SIG_FORCE         would reject every stock module

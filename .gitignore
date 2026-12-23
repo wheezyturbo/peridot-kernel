@@ -1,0 +1,45 @@
+# build products and fetched sources - never commit
+/dist/
+/work/
+out/
+*.zip
+*.img
+*.ko
+Image
+Image.gz
+Image.lz4
+Module.symvers
+vmlinux*
+*.o
+*.cpio
+*.cpio.gz
+SHA256SUMS
+
+# kernel sources, toolchains, vendor blobs
+/kernel/
+/src/
+/toolchain/
+/clang*/
+/vendor/
+/vendor_dlkm*/
+/firmware/
+*.tar.zst
+*.tar.gz
+*.tar.xz
+
+# device dumps and personal data
+/device-reports/
+config.gz
+*.log
+bugreport*
+logcat*
+dmesg*
+
+# editors / python
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
+.DS_Store
+.env

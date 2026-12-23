@@ -1,0 +1,2 @@
+# flavor ksun: KernelSU-Next built in.
+CONFIG_KSU=y
