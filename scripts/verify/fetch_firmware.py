@@ -6,13 +6,14 @@ downloaded. Every operation and every finished partition is checked against the
 SHA-256 values in the OTA's own manifest. (The whole-file MD5 is NOT checked,
 because the whole file is never downloaded.) Nothing from the firmware is executed.
 
-  fetch_firmware.py <url> <outdir>
+  fetch_firmware.py "<url> [<url of the same file on another official host> ...]" <outdir>
 Result: <outdir>/modules/**.ko, stock-config, firmware-info.json
 """
 from __future__ import annotations
-import bz2, hashlib, json, lzma, os, shutil, struct, subprocess, sys, time, urllib.request
+import bz2, hashlib, json, lzma, os, shutil, struct, subprocess, sys, time, urllib.error, urllib.request
 
 WANT = ["boot", "vendor_boot", "vendor_dlkm", "system_dlkm"]
+UA = "peridot-kernel-ci (+https://github.com/wheezyturbo/peridot-kernel)"
 OP_REPLACE, OP_REPLACE_BZ, OP_ZERO, OP_DISCARD, OP_REPLACE_XZ = 0, 1, 6, 7, 8
 
 
@@ -60,7 +61,7 @@ class Remote:
     def __init__(self, url: str) -> None:
         self.url = url
         self.got = 0
-        req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": UA})
         with urllib.request.urlopen(req, timeout=60) as r:
             if r.status != 206:
                 die(f"server ignored the range request (HTTP {r.status})")
@@ -70,7 +71,7 @@ class Remote:
         for attempt in range(5):
             try:
                 req = urllib.request.Request(self.url, headers={
-                    "Range": f"bytes={off}-{off + n - 1}", "User-Agent": "Mozilla/5.0"})
+                    "Range": f"bytes={off}-{off + n - 1}", "User-Agent": UA})
                 with urllib.request.urlopen(req, timeout=120) as r:
                     if r.status != 206:
                         raise OSError(f"HTTP {r.status}")
@@ -231,13 +232,24 @@ def vendor_ramdisks(img: bytes) -> list[bytes]:
 
 
 def main() -> None:
-    url, out = sys.argv[1], os.path.abspath(sys.argv[2])
-    if not url.startswith("https://"):
+    urls, out = sys.argv[1].split(), os.path.abspath(sys.argv[2])
+    if not urls or not all(u.startswith("https://") for u in urls):
         die("https only")
     shutil.rmtree(out, ignore_errors=True)
     mods = os.path.join(out, "modules")
     os.makedirs(mods)
-    r = Remote(url)
+    r = None
+    for url in urls:
+        try:
+            r = Remote(url)
+            break
+        except urllib.error.HTTPError as e:
+            print(f"{url}\n  HTTP {e.code}, server={e.headers.get('Server')}: {e.read(400)!r}", flush=True)
+        except OSError as e:
+            print(f"{url}\n  {e}", flush=True)
+    if r is None:
+        die("no official host served the file")
+        raise AssertionError
     print(f"OTA is {r.size} bytes", flush=True)
     info = extract(r, find_payload(r), out)
     print(f"downloaded {r.got} bytes in total", flush=True)
