@@ -47,6 +47,14 @@ tree 5,844 of 8,826 shared symbols differ from the `.stg`), so the only
 honest baseline is a build of the untouched tree. Kbuild's dependency
 tracking makes the second pass incremental.
 
+"Untouched" has one exception, and the build enforces its limits: the
+LineageOS tree's host program `certs/extract-cert.c` does not compile against
+a normal host OpenSSL (it is normally built inside the Android build
+environment), so `patches/lts/prep/` fixes that one host tool before the
+baseline pass. `build.sh` refuses any prep patch that touches a path outside
+`certs/extract-cert.c`, `scripts/` or `tools/`, i.e. anything that is compiled
+into the kernel.
+
 **Pick the base that matches the ROM. A `stock` Image on a LineageOS ROM, or
 the reverse, is expected to bootloop.** `docs/TESTING.md` step 2 shows how to
 tell.
@@ -185,7 +193,7 @@ before packaging; a zip that fails the package gate is deleted.
 | config | forbidden options off; 72 options identical to the stock reference config (HZ, PREEMPT, CFI, SCS, page size, MODVERSIONS, ...); every requested option present; **no other difference from stock at all** unless allow-listed (catches Kconfig `select` side effects) |
 | kmi | every baseline CRC unchanged and present; vendor-declared symbols (qcom + xiaomi KMI lists) present; with `VENDOR_MODULES=`: every CRC imported by each real `.ko` and each module's vermagic |
 | image | arm64 header, 4K pages, fits the GKI boot image size, `Linux version` banner equals the expected release, embedded config identical to the shipped config, flavor content |
-| qemu | boots in `qemu-system-aarch64 -M virt` to a tiny static init that prints a per-run random marker; FAIL on panic/Oops/BUG/CFI failure/hang; reads back runtime defaults; for `ksun`, the driver must log its initialisation |
+| qemu | boots in `qemu-system-aarch64 -M virt` to a tiny static init that prints a per-run random marker; FAIL on panic/Oops/BUG/CFI failure/hang; reads back runtime defaults (CUBIC default, BBR offered, DAMON reclaim off, ADIOS offered but inactive) and switches a loop device to ADIOS once so its init path runs; for `ksun`, the driver must log its initialisation |
 | package | zip integrity, Image identical to the checked one, only `peridot` accepted, only `boot` of the active slot written, no other payload, installer files identical to pinned AnyKernel3 |
 
 A check whose input is missing is SKIPPED, never PASS. The best possible

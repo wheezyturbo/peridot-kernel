@@ -3,3 +3,5 @@
 # Anything that differs and is neither requested in a fragment nor listed here
 # fails the config gate as "unexpected drift". Entries were taken from real
 # builds, never guessed. Format: SYMBOL  why
+LTO          selected by LTO_CLANG_THIN (LTO=thin builds only; observed on lts @ db0c2edbbf0e)
+LTO_CLANG    selected by LTO_CLANG_THIN (LTO=thin builds only; observed on lts @ db0c2edbbf0e)

@@ -70,6 +70,19 @@ void cmain(ul *sp)
 	out(fd >= 0 ? "PF-FEATURE config_gz=present\n" : "PF-FEATURE config_gz=missing\n");
 	if (fd >= 0) sc(57, fd, 0, 0, 0, 0);
 
+	/* ADIOS must be offered but not active; then select it once so its init
+	 * path runs (under kCFI) on a real request queue. */
+	feature_file("iosched_before", "/sys/block/loop0/queue/scheduler");
+	fd = sc(56, -100, (long)"/sys/block/loop0/queue/scheduler", 1 /* O_WRONLY */, 0, 0);
+	if (fd >= 0) {
+		long w = sc(64, fd, (long)"adios", 5, 0, 0);
+		sc(57, fd, 0, 0, 0, 0);
+		out(w == 5 ? "PF-FEATURE iosched_select=ok\n" : "PF-FEATURE iosched_select=refused\n");
+	} else {
+		out("PF-FEATURE iosched_select=<unwritable>\n");
+	}
+	feature_file("iosched_after", "/sys/block/loop0/queue/scheduler");
+
 	out("PERIDOT-PREFLIGHT-DONE "); out(nonce); out("\n");
 	sc(81, 0, 0, 0, 0, 0);                                   /* sync */
 	sc(142, 0xfee1dead, 672274793, 0x4321fedc, 0, 0);        /* reboot(POWER_OFF) */

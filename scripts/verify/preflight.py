@@ -552,14 +552,16 @@ def build_initramfs(repo: str, tmp: str, init_src: str | None = None) -> tuple[s
 def run_qemu(image: str, initrd: str, nonce: str, timeout: int, log_path: str) -> dict:
     """Boot and classify. Returns {'verdict': PASS|FAIL, 'reason', 'log', 'features', 'seconds'}."""
     cmd = ["qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu", "max,pauth-impdef=on", "-smp", "2",
-           "-m", "2048", "-nographic", "-no-reboot", "-monitor", "none", "-serial", "stdio",
+           "-m", "2048", "-nographic", "-no-reboot", "-nic", "none", "-monitor", "none", "-serial", "stdio",
            "-kernel", image, "-initrd", initrd,
            "-append", f"console=ttyAMA0 earlycon ignore_loglevel panic=-1 pfnonce={nonce}"]
     t0 = time.time()
     timed_out = False
+    qemu_rc = None
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
         out = p.stdout + p.stderr
+        qemu_rc = p.returncode
     except subprocess.TimeoutExpired as e:
         timed_out = True
         out = (e.stdout or b"") + (e.stderr or b"")
@@ -574,6 +576,9 @@ def run_qemu(image: str, initrd: str, nonce: str, timeout: int, log_path: str) -
     warnings = len(re.findall(r"^\[[ \d.]+\] WARNING: ", log, flags=re.M))
     if hits:
         v, why = "FAIL", "kernel log shows: " + ", ".join(sorted(set(hits)))
+    elif qemu_rc not in (None, 0) and "Booting Linux" not in log and "Linux version" not in log:
+        v, why = "FAIL", ("QEMU itself could not start, so the kernel was NOT tested (tooling problem): "
+                          + log.strip()[-200:])
     elif not log.strip():
         v, why = "FAIL", "no output at all on the serial console (kernel did not start)"
     elif not marker:
@@ -623,6 +628,15 @@ def stage_qemu(rep: Report, dist: str, repo: str, info: dict, skip: bool, timeou
     got = f.get("tcp_available", "<missing>")
     rep.add(st, "runtime-bbr-available", "PASS" if "bbr" in got.split() else "FAIL",
             f"available congestion controls: {got}")
+    before, after = f.get("iosched_before", "<missing>"), f.get("iosched_after", "<missing>")
+    if before in ("<missing>", "<unreadable>"):
+        rep.add(st, "runtime-adios-opt-in", "SKIPPED", "no loop block device in the test VM to read the scheduler list from")
+    else:
+        ok = "adios" in before.replace("[", "").replace("]", "").split() and "[adios]" not in before \
+            and f.get("iosched_select") == "ok" and "[adios]" in after
+        rep.add(st, "runtime-adios-opt-in", "PASS" if ok else "FAIL",
+                f"offered but not active by default ('{before}'); selecting it works ('{after}')" if ok else
+                f"unexpected scheduler state: before='{before}' select={f.get('iosched_select')} after='{after}'")
     got = f.get("config_gz", "<missing>")
     rep.add(st, "runtime-proc-config", "PASS" if got == "present" else "FAIL", f"/proc/config.gz {got}")
     ksu_lines = re.findall(r"^.*KernelSU: .*$", r["log"], flags=re.M)

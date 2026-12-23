@@ -89,7 +89,7 @@ OUT="$SRC/out"
 # back to the untouched tree (keeps out/ so rebuilds are incremental)
 rm -f "$SRC/drivers/kernelsu"
 git -C "$SRC" reset -q --hard "$ACTUAL_SHA"
-git -C "$SRC" clean -q -ffd -e out
+git -C "$SRC" clean -q -ffdx -e out
 [ -z "$(git -C "$SRC" status --porcelain --untracked-files=no)" ] || die "base tree is not clean after reset"
 grep -q "^SUBLEVEL = $BASE_SUBLEVEL\$" "$SRC/Makefile" || die "base Makefile is not SUBLEVEL $BASE_SUBLEVEL"
 
@@ -126,6 +126,19 @@ fi
 cp "$OUT/.config" "$OUT/ref.config"
 REF_RELEASE="$(mk -s kernelrelease 2>/dev/null | tail -n1)"
 
+# "prep" patches: fixes to HOST build tools only, needed to build the base at
+# all outside its original build environment. They are applied before the
+# reference/baseline pass, so they must never touch code that ends up in the
+# kernel (checked: only the paths listed in PREP_ALLOWED may be modified).
+PREP_ALLOWED='^(certs/extract-cert\.c|scripts/|tools/)'
+PREP_PATCHES=()
+for p in "$REPO_ROOT"/patches/"$BASE"/prep/*.patch; do
+  [ -e "$p" ] || continue
+  bad="$(git -C "$SRC" apply --numstat "$p" | awk '{print $3}' | grep -Ev "$PREP_ALLOWED" || true)"
+  [ -z "$bad" ] || die "prep patch $(basename "$p") touches kernel code: $bad"
+  apply_patch_hard "$SRC" "$p"; PREP_PATCHES+=("$(basename "$p")")
+done
+
 # ---------------------------------------------------------- 2. KMI baseline
 BASELINE="$OUT/kmi-baseline.symvers"
 case "$KMI_BASELINE" in
@@ -138,10 +151,11 @@ case "$KMI_BASELINE" in
     cp "$KMI_BASELINE_FILE" "$BASELINE"
     BASELINE_DESC="user-supplied file $(basename "$KMI_BASELINE_FILE")" ;;
   self)
-    key="$(printf '%s %s %s %s' "$ACTUAL_SHA" "$CLANG_VERSION" "$BASE_MAKE_TARGETS" "$(sha256sum < "$OUT/ref.config")" | sha256sum | cut -c1-16)"
+    key="$(printf '%s %s %s %s %s' "$ACTUAL_SHA" "$CLANG_VERSION" "$BASE_MAKE_TARGETS" "$(sha256sum < "$OUT/ref.config")" \
+            "$(cat /dev/null "$REPO_ROOT"/patches/"$BASE"/prep/*.patch 2>/dev/null | sha256sum)" | sha256sum | cut -c1-16)"
     cache="$WORK/kmi-self-$BASE-$key.symvers"
     if [ ! -s "$cache" ]; then
-      log "KMI baseline pass: building the UNTOUCHED base with its stock config (cached afterwards)"
+      log "KMI baseline pass: building the base with its stock config, before any of our changes (cached afterwards)"
       # shellcheck disable=SC2086
       run_make "$DIST/build-baseline.log" $BASE_MAKE_TARGETS
       [ -s "$OUT/$BASE_SYMVERS" ] || die "baseline pass produced no $BASE_SYMVERS"
@@ -156,7 +170,7 @@ esac
 [ -s "$BASELINE" ] || die "empty KMI baseline"
 
 # ------------------------------------------------------------- 3. our changes
-PATCHES=()
+PATCHES=("${PREP_PATCHES[@]+"${PREP_PATCHES[@]}"}")
 for p in "$REPO_ROOT"/patches/common/*.patch "$REPO_ROOT"/patches/"$BASE"/*.patch; do
   [ -e "$p" ] || continue
   apply_patch_hard "$SRC" "$p"; PATCHES+=("$(basename "$p")")

@@ -1,0 +1,38 @@
+From: peridot-kernel
+Subject: certs/extract-cert: build with the host's OpenSSL (host tool only)
+
+In this tree `key_pass` is declared and set only under USE_PKCS11_ENGINE but
+used in the generic (non-BoringSSL) branch, so the HOST tool certs/extract-cert
+does not compile outside the Android build environment:
+
+  certs/extract-cert.c:149:7: error: use of undeclared identifier 'key_pass'
+
+Declare and set it unconditionally, exactly as Android Common Kernel
+android14-6.1 does. This file is a build-time host program; nothing in it is
+compiled into the kernel image, so it is applied before the KMI baseline pass
+too and cannot influence any exported-symbol CRC.
+---
+diff --git a/certs/extract-cert.c b/certs/extract-cert.c
+index 35fa2470d..5be4b99a9 100644
+--- a/certs/extract-cert.c
++++ b/certs/extract-cert.c
+@@ -77,9 +77,7 @@ static void drain_openssl_errors(void)
+ 		}					\
+ 	} while(0)
+ 
+-#ifdef USE_PKCS11_ENGINE
+ static const char *key_pass;
+-#endif
+ static BIO *wb;
+ static char *cert_dst;
+ static int kbuild_verbose;
+@@ -108,9 +106,7 @@ int main(int argc, char **argv)
+ 
+ 	kbuild_verbose = atoi(getenv("KBUILD_VERBOSE")?:"0");
+ 
+-#ifdef USE_PKCS11_ENGINE
+ 	key_pass = getenv("KBUILD_SIGN_PIN");
+-#endif
+ 
+ 	if (argc != 3)
+ 		format();
