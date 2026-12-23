@@ -77,7 +77,8 @@ Output in `dist/<base>-<flavor>/`: the AnyKernel3 zip, raw `Image`,
 Options (`LTO=thin`, `SUSFS=1`, `VENDOR_MODULES=`, `REF_CONFIG=`,
 `KERNEL_RELEASE=`) are described at the top of `scripts/build.sh`.
 
-On GitHub: Actions -> **build** -> Run workflow. It builds all four
+On GitHub the **build** workflow runs when a build input changes on `main`, or
+by hand: Actions -> **build** -> Run workflow. It builds all four
 base/flavor combinations by default and uploads the files as run artifacts.
 It never publishes a release.
 

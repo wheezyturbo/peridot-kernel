@@ -1,8 +1,17 @@
 name: build
 
-# Manual only. Builds, runs the pre-flash checker, uploads artifacts to the
+# Runs when a build input changes on main, or by hand. Builds, runs the pre-flash checker, uploads artifacts to the
 # workflow run. It never creates a release and never needs write access.
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'pins.env'
+      - 'configs/**'
+      - 'patches/**'
+      - 'scripts/**'
+      - 'anykernel/**'
   workflow_dispatch:
     inputs:
       base:
@@ -41,8 +50,8 @@ jobs:
     steps:
       - id: m
         env:
-          IN_BASE: ${{ inputs.base }}
-          IN_FLAVOR: ${{ inputs.flavor }}
+          IN_BASE: ${{ inputs.base || 'all' }}
+          IN_FLAVOR: ${{ inputs.flavor || 'all' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -63,7 +72,7 @@ jobs:
     env:
       BASE: ${{ matrix.base }}
       FLAVOR: ${{ matrix.flavor }}
-      LTO: ${{ inputs.lto }}
+      LTO: ${{ inputs.lto || 'none' }}
       SUSFS: ${{ (inputs.susfs && matrix.flavor == 'ksun') && '1' || '0' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 4G
@@ -98,9 +107,9 @@ jobs:
           path: |
             .ccache
             work/kmi-self-*.symvers
-          key: kbuild-${{ matrix.base }}-${{ matrix.flavor }}-${{ inputs.lto }}-${{ hashFiles('pins.env', 'configs/**', 'patches/**') }}-${{ github.run_id }}
+          key: kbuild-${{ matrix.base }}-${{ matrix.flavor }}-${{ inputs.lto || 'none' }}-${{ hashFiles('pins.env', 'configs/**', 'patches/**') }}-${{ github.run_id }}
           restore-keys: |
-            kbuild-${{ matrix.base }}-${{ matrix.flavor }}-${{ inputs.lto }}-${{ hashFiles('pins.env', 'configs/**', 'patches/**') }}-
+            kbuild-${{ matrix.base }}-${{ matrix.flavor }}-${{ inputs.lto || 'none' }}-${{ hashFiles('pins.env', 'configs/**', 'patches/**') }}-
             kbuild-${{ matrix.base }}-
 
       - name: Static checks and unit tests
@@ -127,7 +136,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: peridot-kernel-${{ matrix.base }}-${{ matrix.flavor }}-lto-${{ inputs.lto }}${{ (inputs.susfs && matrix.flavor == 'ksun') && '-susfs' || '' }}
+          name: peridot-kernel-${{ matrix.base }}-${{ matrix.flavor }}-lto-${{ inputs.lto || 'none' }}${{ (inputs.susfs && matrix.flavor == 'ksun') && '-susfs' || '' }}
           path: |
             dist/${{ matrix.base }}-${{ matrix.flavor }}/*.zip
             dist/${{ matrix.base }}-${{ matrix.flavor }}/Image
