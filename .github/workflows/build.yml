@@ -115,24 +115,29 @@ jobs:
       - name: Static checks and unit tests
         run: tests/run.sh
 
-      - name: Fetch the phone's real drivers from the official firmware
-        if: matrix.base == 'stock'
+      # If the download fails the checks are reported as SKIPPED, never as a pass.
+      - name: Fetch the real drivers from the official LineageOS build
+        if: matrix.base == 'lts'
         run: |
           source pins.env
-          python3 scripts/verify/fetch_firmware.py "$STOCK_FIRMWARE_URL" "$RUNNER_TEMP/fw"
-          echo "VENDOR_MODULES=$RUNNER_TEMP/fw/modules" >> "$GITHUB_ENV"
+          if python3 scripts/verify/fetch_firmware.py "$LTS_FIRMWARE" "$RUNNER_TEMP/fw"; then
+            echo "VENDOR_MODULES=$RUNNER_TEMP/fw/modules" >> "$GITHUB_ENV"
+          else
+            echo "::warning::could not fetch the LineageOS build; real-driver checks will be SKIPPED"
+          fi
 
       - name: Build, preflight, package
         run: scripts/build.sh "$BASE" "$FLAVOR"
 
-      - name: Compare with the phone's own kernel settings
-        if: matrix.base == 'stock'
+      - name: Compare with the ROM's own kernel settings
+        if: always() && env.VENDOR_MODULES != ''
         run: |
           D="dist/$BASE-$FLAVOR"
+          mkdir -p "$D"
           cp "$RUNNER_TEMP/fw/firmware-info.json" "$D/firmware-info.log"
           norm() { grep -E '^(CONFIG_|# CONFIG_)' "$1" | sort; }
-          diff <(norm "$RUNNER_TEMP/fw/stock-config") <(norm "$D/config") > "$D/config-vs-phone.log" || true
-          cat "$D/config-vs-phone.log"
+          diff <(norm "$RUNNER_TEMP/fw/stock-config") <(norm "$D/config" 2>/dev/null) > "$D/config-vs-rom.log" || true
+          cat "$D/config-vs-rom.log"
 
       - name: Prove the QEMU stage can fail (self-test with broken inputs)
         run: PF_TEST_IMAGE="dist/$BASE-$FLAVOR/Image" python3 -m unittest -v tests.test_preflight.QemuStage

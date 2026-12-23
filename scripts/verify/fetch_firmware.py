@@ -6,13 +6,16 @@ downloaded. Every operation and every finished partition is checked against the
 SHA-256 values in the OTA's own manifest. (The whole-file MD5 is NOT checked,
 because the whole file is never downloaded.) Nothing from the firmware is executed.
 
-  fetch_firmware.py "<url> [<url of the same file on another official host> ...]" <outdir>
+  fetch_firmware.py <source> <outdir>
+<source> is a full OTA zip you already downloaded, an https URL, or
+"lineage:<device>" for the newest official LineageOS build.
 Result: <outdir>/modules/**.ko, stock-config, firmware-info.json
 """
 from __future__ import annotations
 import bz2, hashlib, json, lzma, os, shutil, struct, subprocess, sys, time, urllib.error, urllib.request
 
 WANT = ["boot", "vendor_boot", "vendor_dlkm", "system_dlkm"]
+OPTIONAL = {"system_dlkm"}
 UA = "peridot-kernel-ci (+https://github.com/wheezyturbo/peridot-kernel)"
 OP_REPLACE, OP_REPLACE_BZ, OP_ZERO, OP_DISCARD, OP_REPLACE_XZ = 0, 1, 6, 7, 8
 
@@ -66,6 +69,7 @@ class Remote:
             if r.status != 206:
                 die(f"server ignored the range request (HTTP {r.status})")
             self.size = int(r.headers["Content-Range"].rsplit("/", 1)[1])
+            self.url = r.geturl()       # stay on the mirror we were redirected to
 
     def read(self, off: int, n: int) -> bytes:
         for attempt in range(5):
@@ -85,6 +89,33 @@ class Remote:
                     die(f"download failed: {e}")
                 time.sleep(3 * (attempt + 1))
         raise AssertionError
+
+
+class Local:
+    def __init__(self, path: str) -> None:
+        self.f = open(path, "rb")
+        self.size = os.path.getsize(path)
+        self.got = 0
+
+    def read(self, off: int, n: int) -> bytes:
+        self.f.seek(off)
+        d = self.f.read(n)
+        if len(d) != n:
+            die("the file is truncated; download it again")
+        return d
+
+
+def newest_lineage(device: str) -> str:
+    api = f"https://download.lineageos.org/api/v2/devices/{device}/builds"
+    with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": UA}), timeout=60) as r:
+        builds = json.load(r)
+    for b in sorted(builds, key=lambda x: x.get("datetime", 0), reverse=True):
+        for f in b["files"]:
+            if f["filename"].startswith("lineage-") and f["filename"].endswith(".zip"):
+                print(f"LineageOS build: {f['filename']}", flush=True)
+                return f["url"]
+    die("no LineageOS build found")
+    raise AssertionError
 
 
 def find_payload(r: Remote) -> int:
@@ -173,7 +204,7 @@ def extract(r: Remote, base: int, out: str) -> dict:
             die(f"{name}: partition hash mismatch")
         info[name] = {"size": size, "sha256": want.hex()}
         print(f"{name}: {size} bytes, manifest sha256 ok", flush=True)
-    missing = [w for w in WANT if w not in info]
+    missing = [w for w in WANT if w not in info and w not in OPTIONAL]
     if missing:
         die("partitions missing from the OTA: " + ", ".join(missing))
     return info
@@ -232,30 +263,29 @@ def vendor_ramdisks(img: bytes) -> list[bytes]:
 
 
 def main() -> None:
-    urls, out = sys.argv[1].split(), os.path.abspath(sys.argv[2])
-    if not urls or not all(u.startswith("https://") for u in urls):
-        die("https only")
+    src, out = sys.argv[1], os.path.abspath(sys.argv[2])
     shutil.rmtree(out, ignore_errors=True)
     mods = os.path.join(out, "modules")
     os.makedirs(mods)
-    r = None
-    for url in urls:
+    if os.path.isfile(src):
+        r = Local(src)
+    else:
+        url = newest_lineage(src[8:]) if src.startswith("lineage:") else src
+        if not url.startswith("https://"):
+            die(f"{src}: no such file, and not an https URL")
         try:
             r = Remote(url)
-            break
         except urllib.error.HTTPError as e:
-            print(f"{url}\n  HTTP {e.code}, server={e.headers.get('Server')}: {e.read(400)!r}", flush=True)
-        except OSError as e:
-            print(f"{url}\n  {e}", flush=True)
-    if r is None:
-        die("no official host served the file")
-        raise AssertionError
+            die(f"{url}: HTTP {e.code}, the server refused the file")
+        src = r.url
     print(f"OTA is {r.size} bytes", flush=True)
     info = extract(r, find_payload(r), out)
     print(f"downloaded {r.got} bytes in total", flush=True)
 
     counts = {}
     for name in ("vendor_dlkm", "system_dlkm"):
+        if name not in info:
+            continue
         dest = os.path.join(mods, name)
         img = os.path.join(out, name + ".img")
         with open(img, "rb") as f:
@@ -292,7 +322,7 @@ def main() -> None:
             f.write(cfg)
     v = kern.find(b"Linux version ")
     banner = kern[v:kern.index(b"\n", v)].decode("latin-1") if v >= 0 else "not found"
-    res = {"url": url, "partitions": info, "modules": counts, "stock_banner": banner,
+    res = {"source": os.path.basename(src), "partitions": info, "modules": counts, "stock_banner": banner,
            "stock_kernel_bytes": len(kern), "stock_config_found": 0 <= a < z}
     with open(os.path.join(out, "firmware-info.json"), "w") as f:
         json.dump(res, f, indent=2)
