@@ -149,3 +149,7 @@ The tables above describe the first local builds. Since then, in GitHub Actions:
   for the current pin are in the reports attached to each workflow run.
 
 Still true: nothing has been booted on a phone.
+
+Current `lts` pin (6.1.182, Actions run 51467498419), both flavors: 31 checks
+passed, none skipped. All 41,036 symbol imports of the 768 LineageOS module files
+were satisfied with matching CRCs. `stock`: 29 passed, 2 skipped (real drivers).

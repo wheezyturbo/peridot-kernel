@@ -33,7 +33,7 @@ So the rules are:
 | | `stock` | `lts` |
 |---|---|---|
 | For | Xiaomi HyperOS (and ROMs that reuse Xiaomi's `vendor_dlkm`) | LineageOS / AOSP ROMs that build their vendor modules from the LineageOS kernel tree |
-| Source | Android Common Kernel `android14-6.1`, the commit in Xiaomi's kernel string `6.1.138-android14-11-g0c3d559bcd85` | `LineageOS/android_kernel_xiaomi_sm8635`, `lineage-23.2`, 6.1.176 |
+| Source | Android Common Kernel `android14-6.1`, the commit in Xiaomi's kernel string `6.1.138-android14-11-g0c3d559bcd85` | `LineageOS/android_kernel_xiaomi_sm8635`, `lineage-24.0`, 6.1.182 |
 | Stock config | `gki_defconfig` | `gki_defconfig` + `vendor/pineapple_GKI.config` + `vendor/peridot_GKI.config` (assumed, see 9) |
 | KMI baseline | the CRCs Google publishes in the tree itself (`android/abi_gki_aarch64.stg`) | two-pass: the untouched tree is built first with the stock config and its exports recorded |
 | `uname -r` | reproduced exactly: `6.1.138-android14-11-g0c3d559bcd85-ab14529422` | whatever the untouched tree produces, or `KERNEL_RELEASE=` |

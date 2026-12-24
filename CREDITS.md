@@ -11,7 +11,7 @@ from the places below, at the exact commits recorded in `pins.env`.
 | What | Where it comes from | Licence | How it is used |
 |---|---|---|---|
 | Android Common Kernel `android14-6.1` | Google, android.googlesource.com/kernel/common | GPL-2.0 | base `stock`, fetched at build time |
-| LineageOS peridot kernel | LineageOS/android_kernel_xiaomi_sm8635 (`lineage-23.2`) | GPL-2.0 | base `lts`, fetched at build time |
+| LineageOS peridot kernel | LineageOS/android_kernel_xiaomi_sm8635 (`lineage-24.0`) | GPL-2.0 | base `lts`, fetched at build time |
 | ADIOS I/O scheduler 3.2.0 (`block/adios.c`) | Masahito Suzuki; copy taken from Mohithash/kernel_xiaomi_sm8635 `theettam-2.8` @ `38d491869bb5` | GPL-2.0 | vendored as `patches/common/0001-*.patch`, unmodified source file |
 | KernelSU-Next | KernelSU-Next/KernelSU-Next | GPL-2.0 (kernel part) | flavor `ksun`, fetched at build time |
 | KernelSU-Next with SUSFS glue | pershoot/KernelSU-Next `dev-susfs` | GPL-2.0 | only with `SUSFS=1` |

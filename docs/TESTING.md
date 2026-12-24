@@ -53,7 +53,7 @@ Look at `uname -r`:
 |---|---|---|
 | exactly `6.1.138-android14-11-g0c3d559bcd85-ab14529422` | HyperOS built from the pinned commit | `stock` |
 | `6.1.<something else>-android14-11-g<other hash>-ab...` and the ROM is HyperOS | a HyperOS version built from a **different** kernel commit | **stop.** The pinned `stock` base is not your kernel. Report the string; the pin must be changed and re-verified. |
-| `6.1.176...` (or similar) on LineageOS / an AOSP-based ROM | built from the LineageOS tree | `lts` (confirm with the ROM maintainer which kernel tree and commit they build) |
+| `6.1.182...` (or similar) on LineageOS / an AOSP-based ROM | built from the LineageOS tree | `lts` (confirm with the ROM maintainer which kernel tree and commit they build) |
 
 If you can read the running kernel's config, keep it. It removes guesswork
 for the `lts` base (`REF_CONFIG=`):
